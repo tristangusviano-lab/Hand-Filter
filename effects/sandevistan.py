@@ -194,7 +194,7 @@ class Sandevistan:
                 0
             )
 
-            # draw pose skeleton on the afterimage
+            # draw afterimages on the skeleton
             tinted_person = self.draw_pose(
                 tinted_person,
                 old_pose,
