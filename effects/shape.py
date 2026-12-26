@@ -1,3 +1,4 @@
+
 import cv2
 import numpy as np
 import time
@@ -6,19 +7,20 @@ import time
 class ShapeRenderer:
 
     MODES = [
-        "Pink",
-        "Night Vision",
+        "Neon Pulse",
+        "Inferno",
+        "Comic Book",
+        "Black & White",
+        "Analog Horror",
         "Pixelated",
         "Thermal",
         "RGB Glitch",
         "Negative",
-        "Cyber Edges",
-        "Distortion"
+        "Cyber Edges"
     ]
 
-    def __init__(self, alpha=0.3):
+    def __init__(self):
 
-        self.alpha = alpha
         self.mode_index = 0
 
         # filter-changing gesture
@@ -31,31 +33,23 @@ class ShapeRenderer:
         self.fist_ready = True
         self.last_fist_toggle = 0
 
-    # cross hand detection
-
+    # detect pinch using only the four fingertips
     def is_pinching(self, left, right):
 
-        left_thumb = left[4][:2]
-        right_thumb = right[4][:2]
-
-        left_index = left[8][:2]
-        right_index = right[8][:2]
-
         thumb_distance = np.linalg.norm(
-            left_thumb - right_thumb
+            left[4][:2] - right[4][:2]
         )
 
         index_distance = np.linalg.norm(
-            left_index - right_index
+            left[8][:2] - right[8][:2]
         )
 
         return (
-            thumb_distance < 0.06
-            and index_distance < 0.06
+            thumb_distance < 0.045
+            and index_distance < 0.045
         )
 
     # fist detection
-
     def is_fist(self, landmarks):
 
         wrist = landmarks[0][:2]
@@ -84,8 +78,7 @@ class ShapeRenderer:
 
         return curled >= 4
 
-    # change filter mode 
-
+    # change filter mode
     def update_gesture(self, both_pinching):
 
         current_time = time.time()
@@ -107,7 +100,6 @@ class ShapeRenderer:
             self.gesture_ready = False
 
     # toggle fullscreen filter
-
     def update_fist_toggle(self, both_fists):
 
         current_time = time.time()
@@ -126,31 +118,126 @@ class ShapeRenderer:
             self.last_fist_toggle = current_time
             self.fist_ready = False
 
-    # filter effects
-
+    # create visual effects
     def create_effect(self, frame):
 
         height, width = frame.shape[:2]
         mode = self.mode_index
 
-        # 1. night Vision
-        if mode == 1:
+        # neon pulse
+        if mode == 0:
 
             gray = cv2.cvtColor(
-                frame, cv2.COLOR_BGR2GRAY
+                frame,
+                cv2.COLOR_BGR2GRAY
+            )
+
+            edges = cv2.Canny(gray, 60, 140)
+
+            glow = cv2.dilate(
+                edges,
+                np.ones((5, 5), np.uint8),
+                iterations=2
+            )
+
+            result = np.zeros_like(frame)
+            result[:, :, 0] = glow
+            result[:, :, 1] = glow
+            result[:, :, 2] = glow // 4
+
+            return result
+
+        # inferno
+        elif mode == 1:
+
+            gray = cv2.cvtColor(
+                frame,
+                cv2.COLOR_BGR2GRAY
+            )
+
+            return cv2.applyColorMap(
+                gray,
+                cv2.COLORMAP_INFERNO
+            )
+
+        # comic book
+        elif mode == 2:
+
+            gray = cv2.cvtColor(
+                frame,
+                cv2.COLOR_BGR2GRAY
+            )
+
+            gray = cv2.medianBlur(gray, 7)
+
+            edges = cv2.adaptiveThreshold(
+                gray,
+                255,
+                cv2.ADAPTIVE_THRESH_MEAN_C,
+                cv2.THRESH_BINARY,
+                9,
+                7
+            )
+
+            color = cv2.bilateralFilter(
+                frame,
+                9,
+                250,
+                250
+            )
+
+            return cv2.bitwise_and(
+                color,
+                color,
+                mask=edges
+            )
+
+        # black and white
+        elif mode == 3:
+
+            gray = cv2.cvtColor(
+                frame,
+                cv2.COLOR_BGR2GRAY
+            )
+
+            return cv2.cvtColor(
+                gray,
+                cv2.COLOR_GRAY2BGR
+            )
+
+        # analog horror
+        elif mode == 4:
+
+            gray = cv2.cvtColor(
+                frame,
+                cv2.COLOR_BGR2GRAY
             )
 
             gray = cv2.equalizeHist(gray)
 
             result = np.zeros_like(frame)
+            result[:, :, 1] = gray // 4
+            result[:, :, 2] = gray
 
-            result[:, :, 1] = gray
-            result[:, :, 0] = gray // 5
+            for y in range(0, height, 3):
+                result[y:y + 1] = (
+                    result[y:y + 1] * 0.4
+                )
 
-            return result
+            noise = np.random.randint(
+                0,
+                20,
+                (height, width, 1),
+                dtype=np.uint8
+            )
 
-        # 2. pixelated
-        elif mode == 2:
+            return cv2.add(
+                result,
+                np.repeat(noise, 3, axis=2)
+            )
+
+        # pixelated
+        elif mode == 5:
 
             small = cv2.resize(
                 frame,
@@ -167,11 +254,12 @@ class ShapeRenderer:
                 interpolation=cv2.INTER_NEAREST
             )
 
-        # 3. thermal
-        elif mode == 3:
+        # thermal
+        elif mode == 6:
 
             gray = cv2.cvtColor(
-                frame, cv2.COLOR_BGR2GRAY
+                frame,
+                cv2.COLOR_BGR2GRAY
             )
 
             return cv2.applyColorMap(
@@ -179,75 +267,55 @@ class ShapeRenderer:
                 cv2.COLORMAP_INFERNO
             )
 
-        # 4. RGB Glitch
-        elif mode == 4:
+        # rgb glitch
+        elif mode == 7:
 
             result = frame.copy()
             shift = 8
 
             result[:, :, 0] = np.roll(
-                frame[:, :, 0], -shift, axis=1
+                frame[:, :, 0],
+                -shift,
+                axis=1
             )
 
             result[:, :, 2] = np.roll(
-                frame[:, :, 2], shift, axis=1
+                frame[:, :, 2],
+                shift,
+                axis=1
             )
 
             return result
 
-        # 5. negative
-        elif mode == 5:
+        # negative
+        elif mode == 8:
 
             return cv2.bitwise_not(frame)
 
-        # 6. cyber Edges
-        elif mode == 6:
+        # cyber edges
+        elif mode == 9:
 
             gray = cv2.cvtColor(
-                frame, cv2.COLOR_BGR2GRAY
+                frame,
+                cv2.COLOR_BGR2GRAY
             )
 
-            edges = cv2.Canny(gray, 70, 150)
+            edges = cv2.Canny(
+                gray,
+                70,
+                150
+            )
 
             result = np.zeros_like(frame)
-
             result[:, :, 0] = edges
             result[:, :, 1] = edges // 2
             result[:, :, 2] = edges
 
             return result
 
-        # 7. distortion
-        elif mode == 7:
-
-            y, x = np.indices(
-                (height, width),
-                dtype=np.float32
-            )
-
-            phase = time.time()
-
-            map_x = x + 12 * np.sin(
-                y * 0.035 + phase * 3
-            )
-
-            map_y = y + 8 * np.sin(
-                x * 0.025 + phase * 2
-            )
-
-            return cv2.remap(
-                frame,
-                map_x,
-                map_y,
-                cv2.INTER_LINEAR,
-                borderMode=cv2.BORDER_REFLECT
-            )
-
-        # 0. Original
         return frame
 
-    #main render function
-
+    # main render function
     def draw(self, frame, hand_data):
 
         left = hand_data.get("Left")
@@ -256,25 +324,21 @@ class ShapeRenderer:
         if left is None or right is None:
             return frame
 
-        # detect cross-hand finger touch
         both_pinching = self.is_pinching(
             left,
             right
         )
 
-        # detect both fists
         both_fists = (
             self.is_fist(left)
             and self.is_fist(right)
         )
 
-        # update gestures
         self.update_gesture(both_pinching)
         self.update_fist_toggle(both_fists)
 
         height, width = frame.shape[:2]
 
-        # quadrilateral corners
         corners = np.array([
             left[4][:2],
             right[4][:2],
@@ -287,49 +351,13 @@ class ShapeRenderer:
         ).astype(np.int32)
 
         # fullscreen filter
-
         if self.background_active:
 
-            if self.mode_index == 0:
-
-                overlay = frame.copy()
-                overlay[:] = (255, 0, 180)
-
-                frame = cv2.addWeighted(
-                    overlay,
-                    0.25,
-                    frame,
-                    0.75,
-                    0
-                )
-
-            else:
-
-                frame = self.create_effect(frame)
-
-        #shape filtering
-
-
-        elif self.mode_index == 0:
-
-            overlay = frame.copy()
-
-            cv2.fillPoly(
-                overlay,
-                [polygon],
-                (255, 0, 180)
-            )
-
-            frame = cv2.addWeighted(
-                overlay,
-                self.alpha,
-                frame,
-                1 - self.alpha,
-                0
-            )
+            frame = self.create_effect(frame)
 
         else:
 
+            # apply filter only inside the shape
             filtered = self.create_effect(frame)
 
             mask = np.zeros(
@@ -345,7 +373,7 @@ class ShapeRenderer:
 
             frame[mask == 255] = filtered[mask == 255]
 
-        # draw quadrilateral outline
+        # draw shape outline
         cv2.polylines(
             frame,
             [polygon],
